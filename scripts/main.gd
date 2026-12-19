@@ -200,8 +200,15 @@ func _setup_music() -> void:
 	music_play = AudioStreamPlayer.new()
 	music_play.volume_db = MUSIC_QUIET_DB
 	add_child(music_play)
-	music_thread = Thread.new()
-	music_thread.start(_build_songs)
+	# Pre-rendered songs (assets/music/*.wav, made by tools/bake_music.gd, or your own files) load instantly.
+	# Only if none exist do we synthesise them, on a thread (a browser build has no threads, so it builds inline).
+	var have_files := ResourceLoader.exists("res://assets/music/intro.wav") or ResourceLoader.exists("res://assets/music/intro.ogg") \
+		or ResourceLoader.exists("res://assets/music/intro.mp3")
+	if have_files or OS.has_feature("web"):
+		_songs_built(MusicGen.load_intro(), MusicGen.load_gameplay())
+	else:
+		music_thread = Thread.new()
+		music_thread.start(_build_songs)
 
 
 func _build_songs() -> void:   # runs on the worker thread: only builds streams, never touches the scene tree
@@ -229,6 +236,19 @@ func _songs_built(intro: AudioStream, play: AudioStream) -> void:
 func _exit_tree() -> void:
 	if music_thread:
 		music_thread.wait_to_finish()
+
+
+## GamePix checks that the game stops when its tab is hidden (not just when the player clicks outside the frame).
+## Godot sends these when the browser tab loses/gains visibility; the whole tree (clock, tweens, audio) pauses.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if OS.has_feature("web"):
+			get_tree().paused = true
+			AudioServer.set_bus_mute(0, true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		if get_tree().paused:
+			get_tree().paused = false
+			AudioServer.set_bus_mute(0, false)
 
 
 ## Fades `p` in to `db` (starting it if needed) and the other player out, all in one tween.
