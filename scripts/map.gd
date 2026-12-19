@@ -52,6 +52,51 @@ const TREES := [
 const TREE_TRUNK_OFFSET := Vector2(0, 26)
 const TREE_TRUNK_RADIUS := 15.0
 
+## Sky dusk: the purple sky around the island darkens toward night as the clock runs out; the island
+## itself only dims a little, so the walkable map stays readable. 0 = daytime, 1 = midnight.
+const DUSK_SHADER := "
+shader_type canvas_item;
+uniform float dusk : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 night_sky = vec3(0.05, 0.04, 0.2);
+uniform float sky_strength = 0.82;
+uniform float island_strength = 0.3;
+// day-sky gradient (top -> middle -> bottom); edit these to restyle the sky
+uniform vec3 sky_top = vec3(0.52, 0.5, 0.9);
+uniform vec3 sky_mid = vec3(0.78, 0.6, 0.9);
+uniform vec3 sky_bottom = vec3(1.0, 0.74, 0.8);
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	// the sky is the purple backdrop: blue clearly above green (the island is green/brown/cream)
+	float sky = smoothstep(0.04, 0.12, c.b - c.g);
+	// replace the flat purple with a gradient, keeping the island's soft shadow (as a ratio of the old flat colour)
+	float g = clamp(UV.y + (UV.x - 0.5) * 0.12, 0.0, 1.0);
+	vec3 grad = g < 0.5 ? mix(sky_top, sky_mid, g * 2.0) : mix(sky_mid, sky_bottom, (g - 0.5) * 2.0);
+	vec3 shade = clamp(c.rgb / vec3(0.715, 0.541, 0.78), 0.0, 1.15);
+	c.rgb = mix(c.rgb, grad * shade, sky);
+	float amount = dusk * mix(island_strength, sky_strength, sky);
+	vec3 tint = mix(vec3(1.0), night_sky * 3.2 + vec3(0.1), 0.65);
+	vec3 dark = mix(c.rgb * tint, night_sky, sky * 0.5);
+	COLOR = vec4(mix(c.rgb, dark, amount), c.a);
+}
+"
+## The sky starts darkening when this many seconds are left, and is darkest at 0:00.
+const DUSK_START := 75.0
+const DUSK_EASE := 0.6   # how quickly the visible darkness follows the clock (per second)
+
+const FestiveScript := preload("res://scripts/map_festive.gd")
+var festive: Node2D            # New Year's lights, bunting, sparkles, fireworks (shown after a successful delivery)
+var celebrating := false       # hides the spot rings / tags / player while the countdown runs
+
+const SKY_TOP := Color(0.52, 0.5, 0.9)
+const SKY_MID := Color(0.78, 0.6, 0.9)
+const SKY_BOTTOM := Color(1.0, 0.74, 0.8)
+const NIGHT_SKY := Color(0.05, 0.04, 0.2)
+const BACKDROP_PAD := 900.0
+var backdrop: Node2D
+var _backdrop_dusk := -1.0
+
+var dusk_mat: ShaderMaterial
+var dusk := 0.0
 var tex: Texture2D
 var map_size := Vector2(1448, 1086)
 var spots: Array = []          # {name, pos: Vector2, game}
@@ -93,12 +138,24 @@ func setup(spot_list: Array) -> void:
 
 	_build_collision()
 
+	# sky that continues past the picture's edges (used when the camera zooms out for the celebration)
+	backdrop = Node2D.new()
+	backdrop.z_index = -5
+	backdrop.draw.connect(_draw_backdrop)
+	add_child(backdrop)
 	decor = Node2D.new()
 	decor.draw.connect(_draw_decor)
+	var sh := Shader.new()
+	sh.code = DUSK_SHADER
+	dusk_mat = ShaderMaterial.new()
+	dusk_mat.shader = sh
+	decor.material = dusk_mat
 	add_child(decor)
 	markers = Node2D.new()
 	markers.draw.connect(_draw_markers)
 	add_child(markers)
+	festive = FestiveScript.new()
+	add_child(festive)
 
 	player = PlayerScript.new()
 	player.position = HOME_POS
@@ -112,9 +169,50 @@ func setup(spot_list: Array) -> void:
 	cam.position_smoothing_speed = 8.0
 	player.add_child(cam)
 	decor.queue_redraw()
+	backdrop.queue_redraw()
+
+
+## Called every frame with the seconds left. Eases toward the target so a -10s retake fades in, not pops.
+func set_time_left(secs: float, delta: float) -> void:
+	var target := clampf(1.0 - secs / DUSK_START, 0.0, 1.0)
+	if celebration_dusk >= 0.0:
+		target = celebration_dusk   # the New Year's twilight, independent of the clock
+	target = target * target * (3.0 - 2.0 * target)   # smoothstep: slow start, gentle finish
+	dusk = move_toward(dusk, target, DUSK_EASE * delta)
+	dusk_mat.set_shader_parameter("dusk", dusk)
+	if absf(dusk - _backdrop_dusk) > 0.004:
+		_backdrop_dusk = dusk
+		backdrop.queue_redraw()
+
+
+## Success screen: the map stays, but gameplay UI goes away and the festive dressing fades in.
+## The sky eases to a warm twilight instead of following the (now irrelevant) clock.
+func set_celebrating(on: bool) -> void:
+	celebrating = on
+	markers.visible = not on
+	player.visible = not on
+	festive.set_shown(on)
+	if on:
+		festive.stop_fireworks()
+		celebration_dusk = 0.38                 # warm lavender twilight
+		cam.position_smoothing_enabled = false
+		cam.zoom = Vector2(0.66, 0.66)          # the whole island fits on screen
+		cam.global_position = map_size * 0.5
+	else:
+		celebration_dusk = -1.0
+		cam.zoom = Vector2.ONE
+		cam.position = Vector2.ZERO             # back on the player
+		cam.position_smoothing_enabled = true
+
+
+var celebration_dusk := -1.0   # >= 0 while a fixed twilight overrides the clock-driven sky
 
 
 func reset() -> void:
+	set_celebrating(false)
+	festive.stop_fireworks()
+	dusk = 0.0
+	dusk_mat.set_shader_parameter("dusk", 0.0)
 	done.fill(false)
 	near = -1
 	near_studio = false
@@ -229,6 +327,29 @@ func _add_rect(body: StaticBody2D, rect: Rect2) -> void:
 
 
 # ------------------------------------------------------------------ drawing
+
+## The same sky colour the shader paints inside the picture (gradient, tilt, dusk), for any point.
+func _sky_at(p: Vector2) -> Color:
+	var g := clampf(p.y / map_size.y + (p.x / map_size.x - 0.5) * 0.12, 0.0, 1.0)
+	var c: Color = SKY_TOP.lerp(SKY_MID, g * 2.0) if g < 0.5 else SKY_MID.lerp(SKY_BOTTOM, (g - 0.5) * 2.0)
+	var night := Vector3(NIGHT_SKY.r, NIGHT_SKY.g, NIGHT_SKY.b)
+	var tint := Vector3.ONE.lerp(night * 3.2 + Vector3(0.1, 0.1, 0.1), 0.65)
+	var lit := Vector3(c.r * tint.x, c.g * tint.y, c.b * tint.z).lerp(night, 0.5)
+	var out := Vector3(c.r, c.g, c.b).lerp(lit, dusk * 0.82)
+	return Color(out.x, out.y, out.z)
+
+
+func _draw_backdrop() -> void:
+	var xs := [-BACKDROP_PAD, 0.0, map_size.x, map_size.x + BACKDROP_PAD]
+	var ys := [-BACKDROP_PAD, 0.0, map_size.y * 0.25, map_size.y * 0.5, map_size.y * 0.75, map_size.y, map_size.y + BACKDROP_PAD]
+	for i in xs.size() - 1:
+		for j in ys.size() - 1:
+			var a := Vector2(xs[i], ys[j])
+			var b := Vector2(xs[i + 1], ys[j])
+			var c := Vector2(xs[i + 1], ys[j + 1])
+			var d := Vector2(xs[i], ys[j + 1])
+			backdrop.draw_polygon(PackedVector2Array([a, b, c, d]), PackedColorArray([_sky_at(a), _sky_at(b), _sky_at(c), _sky_at(d)]))
+
 
 func _draw_decor() -> void:
 	if tex:

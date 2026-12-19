@@ -8,50 +8,62 @@ const SLOTS := 5  # one per photo spot
 const START_TIME := 150.0
 const RETAKE_PENALTY := 10.0
 const LOW_TIME := 20.0
-const BRIEF_TIME := 2.0
+const BRIEF_TIME := 6.0   # the folder card auto-advances after this; Space / Enter / click skips it
 const AREA := Rect2(80, 80, 1120, 520)
 const FIRST_TRY_BONUS := 5.0
 const SfxGen := preload("res://scripts/sfx.gd")
 ## Sound hooks. Drop assets/sfx/<name>.wav (or .ogg/.mp3) to replace the built-in synth sounds.
-const SFX_NAMES := ["shutter", "ding", "buzz", "squeak", "lock", "pop", "tick"]
+const SFX_NAMES := ["shutter", "ding", "buzz", "squeak", "lock", "pop", "tick", "chime", "boom"]
 
-enum State { TITLE, INTRO, HUB, TALK, BRIEF, PLAY, SNAP, RESULT, REVIEW }
+enum State { TITLE, INTRO, HUB, TALK, BRIEF, PLAY, SNAP, RESULT, REVIEW, CELEBRATE }
 
 const MapScript := preload("res://scripts/map.gd")
 ## game = index into MINIGAMES. Positions live at the top of scripts/map.gd (HOME_POS, ALLEY_POS, ...).
-## "talk" = pre-shot banter: [speaker, line] pairs, 1-2 lines. "color" tints the speaker's portrait.
+## "talk" = pre-shot banter, a short back-and-forth: [speaker, line] pairs. Use "YOU" for the photographer.
+## "color" tints the spot character's portrait (the player's portrait is PLAYER_COLOR).
+const PLAYER_NAME := "YOU"
+const PLAYER_COLOR := Color(0.9, 0.5, 0.35)
 const SPOTS := [
-	{"name": "ALLEY", "game": 3, "pos": MapScript.ALLEY_POS, "color": Color(0.55, 0.4, 0.7),   # Flash Charge (dim alley)
+	{"name": "ALLEY", "game": 3, "pos": MapScript.ALLEY_POS, "color": Color(0.55, 0.4, 0.7), "voice": 0.8,   # Flash Charge (dim alley)
 		"talk": [
-			["Moody the Mime", "Ugh, it's SO dark back here. Don't flash me too early, I'm still brooding."],
-			["Moody the Mime", "Wait until I'm glowing just right. Too much and I'm a ghost. Too little and I'm... also a ghost."],
+			["Grey", "Ugh, it's SO dark back here. I'm brooding. Artistically."],
+			["YOU", "I just need one good shot. How do I light you up?"],
+			["Grey", "Charge the flash and let go in the green. Too early and I'm a ghost. Too late and I'm ALSO a ghost."],
+			["YOU", "Both ghosts. Got it. The lamp keeps flickering, though."],
+			["Grey", "That's my mood lighting. It shifts the sweet spot. Be quick, be brave."],
 		]},
-	{"name": "WEDDING", "game": 0, "pos": MapScript.WEDDING_POS, "color": Color(0.95, 0.6, 0.7),  # Focus Wheel
+	{"name": "WEDDING", "game": 0, "pos": MapScript.WEDDING_POS, "color": Color(0.95, 0.6, 0.7), "voice": 1.35,  # Focus Wheel
 		"talk": [
-			["Bride Beatrice", "I can't stand still. Nerves! I pace closer, then farther, then closer."],
-			["Bride Beatrice", "Catch me when I'm sharp and hold it! The veil has a mind of its own."],
+			["Ruby The Bride", "Oh thank goodness, the photographer! I can't stand still. Nerves!"],
+			["YOU", "Deep breath. I only need you sharp for a second."],
+			["Ruby The Bride", "I pace closer, then farther, then closer. Chase my focus and hold it steady!"],
+			["YOU", "Hold it until it locks. Easy."],
+			["Ruby The Bride", "Hold it long enough and the photo goes SUPER crisp. The veil has a mind of its own, though."],
 		]},
-	{"name": "PARK", "game": 1, "pos": MapScript.PARK_POS, "color": Color(0.45, 0.7, 0.5),     # Photobomb Dodge
+	{"name": "PARK", "game": 1, "pos": MapScript.PARK_POS, "color": Color(0.45, 0.7, 0.5), "voice": 1.1,     # Photobomb Dodge
 		"talk": [
-			["Dolores", "These pigeons think they're models. Coo-coo-CLICK, you know?"],
-			["Dolores", "That tourist has said 'one more photo' for an hour. Be firm. Be quick. Don't scare the golden one."],
+			["Dolores", "Finally! These pigeons think they're models. Coo-coo-CLICK, you know?"],
+			["YOU", "Can I just shoo them off?"],
+			["Dolores", "One click each. That tourist takes a few, though. He's said 'one more photo' for an hour."],
+			["YOU", "Anything I shouldn't scare away?"],
+			["Dolores", "The golden butterfly! Leave it be and snap fast. We get grumpy if you dawdle."],
 		]},
-	{"name": "BAR", "game": 4, "pos": MapScript.BAR_POS, "color": Color(0.85, 0.45, 0.5),       # Pose Catch
+	{"name": "BAR", "game": 4, "pos": MapScript.BAR_POS, "color": Color(0.85, 0.45, 0.5), "voice": 0.65,       # Pose Catch
 		"talk": [
-			["Rico the Bartender", "Tonight's special: the Shake & Pose! Everything's on the beat, friend."],
-			["Rico the Bartender", "Watch for my wind-up, though. I fake people out. Sometimes I even fool... ah... AH-CHOO!"],
+			["Bartender Jackson", "Welcome! Tonight's special: the Shake & Pose. Everything's on the beat, friend."],
+			["YOU", "So I snap when you hit the pose on the card?"],
+			["Bartender Jackson", "Exactly that one. But watch my wind-up. I fake people out, you know."],
+			["YOU", "Fake-outs? Like what?"],
+			["Bartender Jackson", "A shrug here, a slump there, and sometimes I even... ah... AH-CHOO!"],
 		]},
-	{"name": "PARTY", "game": 2, "pos": MapScript.PARTY_POS, "color": Color(0.75, 0.55, 0.9),    # Blinking Curse
+	{"name": "PARTY", "game": 2, "pos": MapScript.PARTY_POS, "color": Color(0.75, 0.55, 0.9), "voice": 1.7,    # Blinking Curse
 		"talk": [
-			["Party Pam", "Everybody's been blinking for hours. It's the confetti. And the glitter. And the lights."],
-			["Party Pam", "We squint right before we blink, promise! Say 'Smile!' and we'll try. Mostly."],
+			["Party Animal Stacy", "Photographer! Quick, group shot! Nobody's stopped blinking for hours."],
+			["YOU", "Hours? Why?"],
+			["Party Animal Stacy", "The confetti. The glitter. The lights. We squint right before we blink, promise."],
+			["YOU", "So I wait for everyone's eyes to be open."],
+			["Party Animal Stacy", "Yes! And if someone's stuck, shout 'Smile!' and we'll look up. Mostly. Try not to spam it."],
 		]},
-]
-const INTRO_LINES := [
-	"December 31st, 2026. The countdown to midnight has already begun.",
-	"The biggest VIP client in town wants a finished portfolio. Tonight. Before the clock strikes twelve.",
-	"Five photo spots on the island. Five slots in the binder. Shoot them in any order you like.",
-	"Then run your photos to the STUDIO before the timer hits 00:00. Don't blow it.",
 ]
 
 const MINIGAMES := [
@@ -69,6 +81,7 @@ const Q_CHIP := [Color(0.88, 0.45, 0.5), Color(0.93, 0.68, 0.32), Color(0.4, 0.7
 var state := State.TITLE
 var time_left := START_TIME
 var brief_left := 0.0
+var brief_grace := 0.0   # short window after the card appears where skip input is ignored
 var photos: Array = []      # each: {tex: ImageTexture, q: int, label: String}
 var pending: Dictionary = {}
 var retakes := 0
@@ -107,10 +120,7 @@ var hint_label: Label
 var info_label: Label
 var slot_frames: Array = []
 var slot_tex: Array = []
-var brief_card: Control
-var brief_shot: Label
-var brief_title: Label
-var brief_text: Label
+var brief_card: Control   # BriefCard node (scripts/brief_card.gd)
 var result_panel: Control
 var polaroid: Control
 var res_photo: TextureRect
@@ -143,6 +153,7 @@ var review_title: Label
 var review_text: Label
 var review_stamp: Label
 var review_buttons: Control
+var review_token := 0   # lets a pending "go to the celebration" timer notice the review was left
 
 
 # ------------------------------------------------------------------ setup
@@ -152,7 +163,112 @@ func _ready() -> void:
 	# The root Control would otherwise swallow every mouse click before the minigames see it.
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_ui()
+	_setup_music()
 	_show_title()
+
+
+# ------------------------------------------------------------------ music (opening song + gameplay track)
+# Title screen and the hiring-email intro play the OPENING song. When the run starts it crossfades into a
+# slower, calmer GAMEPLAY instrumental that keeps going through the map, the minigames and the Keep/Retake
+# screens. The VIP review and the New Year's celebration fade it out; going back to the title brings the opening
+# song back. Your own songs: assets/music/intro.ogg and assets/music/gameplay.ogg (or .mp3 / .wav).
+
+const MusicGen := preload("res://scripts/music.gd")
+const MUSIC_DB := -9.0         # opening song volume
+const GAMEPLAY_DB := -14.0     # the gameplay track sits lower so shutter / chime / dialogue sounds stay clear
+const MUSIC_FADE_IN := 1.6
+const MUSIC_FADE_OUT := 1.2
+const MUSIC_CROSSFADE := 2.4
+const MUSIC_QUIET_DB := -60.0
+
+var music: AudioStreamPlayer          # opening song
+var music_play: AudioStreamPlayer     # gameplay track
+var music_tween: Tween
+var music_mode := ""                  # "", "intro" or "play"
+
+
+var music_thread: Thread
+var music_ready := false     # both songs are built and attached
+
+
+## The songs are synthesised in code, which takes a few seconds, so it happens on a background thread:
+## the title screen shows at once and the music fades in the moment it is ready.
+func _setup_music() -> void:
+	music = AudioStreamPlayer.new()
+	music.volume_db = MUSIC_QUIET_DB
+	add_child(music)
+	music_play = AudioStreamPlayer.new()
+	music_play.volume_db = MUSIC_QUIET_DB
+	add_child(music_play)
+	music_thread = Thread.new()
+	music_thread.start(_build_songs)
+
+
+func _build_songs() -> void:   # runs on the worker thread: only builds streams, never touches the scene tree
+	var intro: AudioStream = MusicGen.load_intro()
+	var play: AudioStream = MusicGen.load_gameplay()
+	_songs_built.call_deferred(intro, play)
+
+
+func _songs_built(intro: AudioStream, play: AudioStream) -> void:
+	music.stream = intro
+	music_play.stream = play
+	music_ready = true
+	if music_thread:
+		music_thread.wait_to_finish()
+		music_thread = null
+	# if the player already asked for music while we were building, start the right track now
+	var want := music_mode
+	music_mode = ""
+	if want == "play":
+		_music_gameplay()
+	elif want == "intro":
+		_music_start()
+
+
+func _exit_tree() -> void:
+	if music_thread:
+		music_thread.wait_to_finish()
+
+
+## Fades `p` in to `db` (starting it if needed) and the other player out, all in one tween.
+func _music_fade(to_intro: bool, to_play: bool, time_in: float, time_out: float) -> void:
+	if music == null or not music_ready:
+		return   # songs still being built: _songs_built() applies the wanted mode when they arrive
+	if music_tween:
+		music_tween.kill()
+	music_tween = create_tween().set_parallel(true)
+	for pair in [[music, to_intro, MUSIC_DB], [music_play, to_play, GAMEPLAY_DB]]:
+		var p: AudioStreamPlayer = pair[0]
+		if pair[1]:
+			if not p.playing:
+				p.volume_db = MUSIC_QUIET_DB
+				p.play()
+			music_tween.tween_property(p, "volume_db", pair[2], time_in)
+		elif p.playing:
+			music_tween.tween_property(p, "volume_db", MUSIC_QUIET_DB, time_out)
+			music_tween.tween_callback(p.stop).set_delay(time_out)
+
+
+func _music_start() -> void:     # title / intro
+	if music_mode == "intro":
+		return
+	music_mode = "intro"
+	_music_fade(true, false, MUSIC_FADE_IN, MUSIC_CROSSFADE)
+
+
+func _music_gameplay() -> void:  # a run begins: crossfade into the slower track
+	if music_mode == "play":
+		return
+	music_mode = "play"
+	_music_fade(false, true, MUSIC_CROSSFADE, MUSIC_CROSSFADE * 0.8)
+
+
+func _music_stop(fade: float = MUSIC_FADE_OUT) -> void:
+	if music_mode == "":
+		return
+	music_mode = ""
+	_music_fade(false, false, fade, fade)
 
 
 func _label(text: String, px: int, color: Color = Color.WHITE, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -374,26 +490,19 @@ func _build_ui() -> void:
 
 	_build_review_screen()
 	_build_intro_screen()
+	_build_celebrate_layer()
 	_build_title_screen()
 
 
 func _build_brief_card() -> void:
-	brief_card = _plain_control(AREA.position, AREA.size)
-	var dim := _rect(Vector2.ZERO, AREA.size, Color(0, 0, 0, 0.78))
-	brief_card.add_child(dim)
-	var card := _rect(Vector2(260, 150), Vector2(600, 220), Color(0.96, 0.94, 0.88))
-	brief_card.add_child(card)
-	brief_shot = _label("", 22, Color(0.5, 0.3, 0.1), HORIZONTAL_ALIGNMENT_CENTER)
-	_at(brief_shot, Vector2(0, 20), Vector2(600, 30))
-	card.add_child(brief_shot)
-	brief_title = _label("", 44, Color(0.1, 0.1, 0.15), HORIZONTAL_ALIGNMENT_CENTER)
-	_at(brief_title, Vector2(0, 60), Vector2(600, 56))
-	card.add_child(brief_title)
-	brief_text = _label("", 26, Color(0.25, 0.25, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
-	_at(brief_text, Vector2(30, 130), Vector2(540, 70))
-	card.add_child(brief_text)
+	# The folder card lives in main.tscn as the BriefCard node (so its text boxes can be tuned in the Inspector).
+	brief_card = get_node_or_null("BriefCard")
+	if brief_card == null:
+		brief_card = load("res://scripts/brief_card.gd").new()
+	if brief_card.get_parent():
+		brief_card.get_parent().remove_child(brief_card)
 	brief_card.visible = false
-	world.add_child(brief_card)
+	add_child(brief_card)   # above the world layer, below the flash and the HUD pills added later
 
 
 func _build_result_panel() -> void:
@@ -591,6 +700,11 @@ func _build_review_screen() -> void:
 # ------------------------------------------------------------------ flow
 
 func _show_title() -> void:
+	_music_start()
+	_hud_lift(false)
+	review_token += 1                # cancel a pending review -> celebration hand-off
+	if cele_layer.visible:
+		_stop_celebration()
 	state = State.TITLE
 	current = null
 	for m in minigames:
@@ -613,6 +727,35 @@ func _show_title() -> void:
 	_update_clock()
 
 
+const INTRO_ART := "res://assets/intro.png"
+## Where things sit on intro.png, in the game's 1280x720 space (the art is 1920x1080, so x 2/3).
+const INTRO_BAR := Rect2(153, 557, 974, 46)      # the pink bar at the bottom of the monitor screen
+const INTRO_TEXT_X := 196.0                       # left edge of the text; the calendar sits at the right
+const INTRO_TEXT_W := 740.0
+const INTRO_BODY := "Hi there!\n\nWe've seen your work and we would love to hire you as our photographer. Before we sign anything, we'd like to see your portfolio: five photos, delivered to our studio before the end of 2026.\n\nThe clock is ticking. We can't wait to see what you shoot!"
+const INTRO_STEPS := [
+	"Start at HOME and visit all 5 spots (ALLEY, WEDDING, PARK, BAR, PARTY) in any order.",
+	"Press E at a spot, say hi, then play its little minigame and snap the shot.",
+	"KEEP the photo, or RETAKE it (-10s off the clock).",
+	"Keep all 5, then run to the STUDIO and deliver them before the clock hits 00:00!",
+]
+const INTRO_STEP_COLORS := [Color(1.0, 0.82, 0.88), Color(0.85, 0.9, 1.0), Color(0.82, 0.95, 0.86), Color(1.0, 0.92, 0.72)]
+
+var intro_beat1: Control
+var intro_beat2: Control
+var intro_button: Button
+
+
+func _load_tex(path: String) -> Texture2D:
+	if ResourceLoader.exists(path):
+		return load(path)
+	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+	if img:
+		return ImageTexture.create_from_image(img)
+	push_warning("Art not found at %s" % path)
+	return null
+
+
 func _start_intro() -> void:
 	state = State.INTRO
 	title_screen.visible = false
@@ -622,53 +765,124 @@ func _start_intro() -> void:
 	_next_intro()
 
 
+## Beat 0: the hiring email (types out). Beat 1: how to play. Then the run starts at HOME.
 func _next_intro() -> void:
 	intro_idx += 1
-	if intro_idx >= INTRO_LINES.size():
+	if intro_tween:
+		intro_tween.kill()
+	if intro_idx >= 2:
 		intro_screen.visible = false
 		_start_game()
 		return
-	intro_label.text = INTRO_LINES[intro_idx]
-	intro_label.visible_ratio = 0.0
-	if intro_tween:
-		intro_tween.kill()
-	intro_tween = create_tween()
-	intro_tween.tween_property(intro_label, "visible_ratio", 1.0, 1.4)
+	intro_beat1.visible = intro_idx == 0
+	intro_beat2.visible = intro_idx == 1
+	if intro_idx == 0:
+		intro_button.text = "Continue   (Space)"
+		intro_label.visible_ratio = 0.0
+		intro_tween = create_tween()
+		intro_tween.tween_property(intro_label, "visible_ratio", 1.0, 3.2)
+	else:
+		intro_button.text = "Start at HOME   (Space)"
+	_play_sfx("tick")
 
 
 func _intro_advance() -> void:
-	if intro_label.visible_ratio < 1.0:
+	if intro_idx == 0 and intro_label.visible_ratio < 1.0:
 		if intro_tween:
 			intro_tween.kill()
-		intro_label.visible_ratio = 1.0
+		intro_label.visible_ratio = 1.0   # first press finishes the typing
 	else:
 		_next_intro()
 
 
 func _build_intro_screen() -> void:
-	intro_screen = _plain_control(Vector2.ZERO, Vector2(1280, 720))
-	var bg := _rect(Vector2.ZERO, Vector2(1280, 720), Color(0.05, 0.05, 0.1))
-	bg.mouse_filter = Control.MOUSE_FILTER_STOP
-	intro_screen.add_child(bg)
-	var big := _label("11:59 PM", 90, Color(1, 0.85, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
-	_at(big, Vector2(0, 160), Vector2(1280, 110))
-	intro_screen.add_child(big)
-	var box := _rect(Vector2(140, 440), Vector2(1000, 190), Color(0.96, 0.94, 0.88))
-	intro_screen.add_child(box)
-	var who := _label("YOU", 22, Color(0.5, 0.3, 0.1))
-	_at(who, Vector2(24, 12), Vector2(200, 30))
-	box.add_child(who)
-	intro_label = _label("", 32, Color(0.1, 0.1, 0.15))
-	_at(intro_label, Vector2(24, 50), Vector2(952, 120))
-	box.add_child(intro_label)
-	var tip := _label("Click / Space to continue   -   Esc to skip", 20, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER)
-	_at(tip, Vector2(0, 650), Vector2(1280, 30))
-	intro_screen.add_child(tip)
+	intro_screen = Control.new()
+	intro_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	intro_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var art := TextureRect.new()
+	art.texture = _load_tex(INTRO_ART)
+	art.set_anchors_preset(Control.PRESET_FULL_RECT)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.mouse_filter = Control.MOUSE_FILTER_STOP   # swallow clicks so they never reach the hidden game
+	art.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_intro_advance())
+	intro_screen.add_child(art)
+
+	# ---- beat 1: the email
+	intro_beat1 = _plain_control(Vector2.ZERO, Vector2(1280, 720))
+	var from := _label("New message  ·  Velvet & Co.  (your VIP client)", 21, HUD_INK_SOFT)
+	from.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_at(from, Vector2(INTRO_TEXT_X, 112), Vector2(INTRO_TEXT_W, 30))
+	intro_beat1.add_child(from)
+	var subject := _label("We'd love to hire you!", 46, HUD_INK)
+	subject.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_at(subject, Vector2(INTRO_TEXT_X, 144), Vector2(INTRO_TEXT_W, 64))
+	intro_beat1.add_child(subject)
+	intro_beat1.add_child(_panel(Vector2(INTRO_TEXT_X, 214), Vector2(INTRO_TEXT_W, 3), _style(Color(0.8, 0.72, 0.9), 2, 0)))
+	intro_label = _label(INTRO_BODY, 26, Color(0.27, 0.2, 0.36))
+	_at(intro_label, Vector2(INTRO_TEXT_X, 232), Vector2(INTRO_TEXT_W, 310))
+	intro_beat1.add_child(intro_label)
+	intro_screen.add_child(intro_beat1)
+
+	# ---- beat 2: how to play
+	intro_beat2 = _plain_control(Vector2.ZERO, Vector2(1280, 720))
+	var title := _label("How it works", 44, HUD_INK)
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_at(title, Vector2(INTRO_TEXT_X, 110), Vector2(INTRO_TEXT_W, 62))
+	intro_beat2.add_child(title)
+	for i in INTRO_STEPS.size():
+		var y := 186.0 + i * 76.0
+		var chip := _panel(Vector2(INTRO_TEXT_X, y + 4), Vector2(46, 46), _style(INTRO_STEP_COLORS[i], 23, 6))
+		var n := _label(str(i + 1), 26, HUD_INK, HORIZONTAL_ALIGNMENT_CENTER)
+		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		n.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_at(n, Vector2.ZERO, Vector2(46, 46))
+		chip.add_child(n)
+		intro_beat2.add_child(chip)
+		var t := _label(INTRO_STEPS[i], 24, Color(0.27, 0.2, 0.36))
+		t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_at(t, Vector2(INTRO_TEXT_X + 66.0, y), Vector2(INTRO_TEXT_W - 66.0, 56))
+		intro_beat2.add_child(t)
+	var keys := _label("WASD / Arrows: walk   ·   Shift: sprint   ·   E: interact   ·   Space / Click: snap", 19, HUD_INK_SOFT)
+	keys.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_at(keys, Vector2(INTRO_TEXT_X, 500), Vector2(INTRO_TEXT_W, 28))
+	intro_beat2.add_child(keys)
+	intro_beat2.visible = false
+	intro_screen.add_child(intro_beat2)
+
+	# ---- the pink bar on the monitor is the continue / start button
+	intro_button = Button.new()
+	intro_button.position = INTRO_BAR.position
+	intro_button.size = INTRO_BAR.size
+	intro_button.focus_mode = Control.FOCUS_NONE   # Space/Enter are handled in _unhandled_input
+	intro_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	intro_button.add_theme_font_size_override("font_size", 22)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		intro_button.add_theme_color_override(c, Color(0.45, 0.22, 0.45))
+	intro_button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	intro_button.add_theme_stylebox_override("hover", _style(Color(1, 1, 1, 0.38), 23, 0))
+	intro_button.add_theme_stylebox_override("pressed", _style(Color(1, 1, 1, 0.55), 23, 0))
+	intro_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	intro_button.pressed.connect(_intro_advance)
+	intro_screen.add_child(intro_button)
+
+	var skip := _label("Esc: skip", 18, Color(0.5, 0.42, 0.28), HORIZONTAL_ALIGNMENT_RIGHT)
+	skip.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_at(skip, Vector2(1000, 678), Vector2(240, 26))
+	intro_screen.add_child(skip)
+
 	intro_screen.visible = false
 	add_child(intro_screen)
 
 
 func _start_game() -> void:
+	_music_gameplay()
+	review_token += 1
+	if cele_layer.visible:
+		_stop_celebration()
 	title_screen.visible = false
 	review_screen.visible = false
 	intro_screen.visible = false
@@ -692,6 +906,7 @@ func _enter_hub() -> void:
 		m.visible = false
 	result_panel.visible = false
 	brief_card.visible = false
+	_hud_lift(false)
 	hub.visible = true
 	map.set_active(true)
 	info_label.text = _info_text()
@@ -729,56 +944,130 @@ func _begin_shot(spot: int) -> void:
 
 # ------------------------------------------------------------------ pre-shot banter (clock is PAUSED)
 
+## Frosted-glass blur of whatever is behind it (the map / scene). Gaussian-ish, no dark tint.
+const BLUR_SHADER := "
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
+uniform float radius = 2.6;
+void fragment() {
+	vec2 px = SCREEN_PIXEL_SIZE * radius;
+	vec3 sum = vec3(0.0);
+	float total = 0.0;
+	for (int x = -4; x <= 4; x++) {
+		for (int y = -4; y <= 4; y++) {
+			float w = exp(-float(x * x + y * y) / 10.0);
+			sum += texture(screen_tex, SCREEN_UV + vec2(float(x), float(y)) * px).rgb * w;
+			total += w;
+		}
+	}
+	vec3 c = sum / total;
+	COLOR = vec4(mix(c, vec3(1.0, 0.96, 1.0), 0.16), 1.0);
+}
+"
+
+## Soft voice blips while a line types out. One pitch per speaker, a little random wobble per blip.
+const BLIP_DB := -17.0          # overall talk volume; lower = quieter
+const BLIP_EVERY := 2           # one blip per N visible letters
+const TALK_CPS := 36.0          # typing speed, letters per second
+
+var talk_blur: ColorRect
+const PortraitScript := preload("res://scripts/portrait.gd")
+var talk_left: Control          # portrait of the spot character (portrait.gd)
+var talk_right: Control         # portrait of the photographer (portrait.gd)
+var talk_speaker_is_player := false
+var talk_shown := 0
+var talk_blip_players: Array = []
+var talk_blip_next := 0
+var talk_pause_pill: Panel
+
+
 func _build_talk_panel() -> void:
 	talk_panel = _plain_control(Vector2.ZERO, Vector2(1280, 720))
-	talk_panel.add_child(_rect(AREA.position, AREA.size, Color(0.1, 0.05, 0.15, 0.38)))
-	var box := _rect(Vector2(150, 395), Vector2(980, 190), Color(1.0, 0.98, 0.95, 0.97))
+
+	# blurred backdrop instead of a dark box
+	var sh := Shader.new()
+	sh.code = BLUR_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	talk_blur = ColorRect.new()
+	talk_blur.material = mat
+	talk_blur.color = Color.WHITE
+	talk_blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	talk_blur.position = Vector2.ZERO
+	talk_blur.size = Vector2(1280, 720)
+	talk_panel.add_child(talk_blur)
+
+	# soft cream dialogue card, light shadow only
+	var box := _panel(Vector2(120, 392), Vector2(1040, 196), _style(Color(1.0, 0.985, 0.97, 0.98), 30, 16))
 	talk_panel.add_child(box)
-	talk_portrait = _plain_control(Vector2(18, 18), Vector2(130, 154))
-	talk_portrait.clip_contents = true   # the shoulders must not spill out of the box
-	talk_portrait.draw.connect(_draw_portrait)
-	box.add_child(talk_portrait)
+	talk_left = PortraitScript.new()
+	talk_left.position = Vector2(20, 22)
+	talk_left.size = Vector2(136, 152)
+	box.add_child(talk_left)
+	talk_right = PortraitScript.new()
+	talk_right.position = Vector2(884, 22)
+	talk_right.size = Vector2(136, 152)
+	box.add_child(talk_right)
 	talk_name = _label("", 26, Color(0.55, 0.3, 0.65))
-	_at(talk_name, Vector2(168, 12), Vector2(790, 36))
+	talk_name.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_at(talk_name, Vector2(176, 14), Vector2(688, 36))
 	box.add_child(talk_name)
-	talk_text = _label("", 30, Color(0.18, 0.12, 0.22))
-	_at(talk_text, Vector2(168, 52), Vector2(790, 100))
+	talk_text = _label("", 29, Color(0.22, 0.15, 0.3))
+	_at(talk_text, Vector2(176, 54), Vector2(688, 102))
 	box.add_child(talk_text)
-	talk_prompt = _label("Space / Click: next      Esc: skip", 18, Color(0.55, 0.5, 0.6), HORIZONTAL_ALIGNMENT_RIGHT)
-	_at(talk_prompt, Vector2(560, 154), Vector2(400, 28))
+	talk_prompt = _label("Space / Click: next      Esc: skip", 17, Color(0.6, 0.53, 0.68), HORIZONTAL_ALIGNMENT_RIGHT)
+	talk_prompt.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_at(talk_prompt, Vector2(476, 160), Vector2(388, 26))
 	box.add_child(talk_prompt)
-	talk_pause = _label("CLOCK PAUSED", 22, Color(1.0, 0.9, 0.5), HORIZONTAL_ALIGNMENT_CENTER)
-	talk_pause.add_theme_constant_override("outline_size", 6)
-	talk_pause.add_theme_color_override("font_outline_color", Color(0.3, 0.15, 0.4, 0.8))
-	_at(talk_pause, Vector2(20, 74), Vector2(300, 30))
-	talk_panel.add_child(talk_pause)
+
+	# "clock paused" as a small soft pill under the clock (the HUD is lifted above the blur while talking)
+	talk_pause_pill = _panel(Vector2(24, 76), Vector2(176, 28), _style(Color(0.88, 0.94, 1.0, 0.97), 14, 6))
+	talk_pause = _label("CLOCK PAUSED", 16, Color(0.3, 0.5, 0.85), HORIZONTAL_ALIGNMENT_CENTER)
+	talk_pause.autowrap_mode = TextServer.AUTOWRAP_OFF
+	talk_pause.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_at(talk_pause, Vector2.ZERO, Vector2(176, 28))
+	talk_pause_pill.add_child(talk_pause)
+	talk_pause_pill.z_index = 3
+	talk_panel.add_child(talk_pause_pill)
+
+	for i in 2:
+		var p := AudioStreamPlayer.new()
+		p.stream = SfxGen.make("blip")
+		p.volume_db = BLIP_DB
+		add_child(p)
+		talk_blip_players.append(p)
+
 	talk_panel.visible = false
 	world.add_child(talk_panel)
 
 
-func _draw_portrait() -> void:
-	var col: Color = SPOTS[cur_spot].color
-	var tm := Time.get_ticks_msec() / 1000.0
-	var yo := sin(tm * 6.0) * 1.5 if talk_text.visible_ratio < 1.0 else 0.0   # bobs while talking
-	var c := Vector2(65, 84 + yo)
-	talk_portrait.draw_circle(Vector2(65, 150), 78.0, Color(col.r, col.g, col.b, 0.9))
-	talk_portrait.draw_circle(c, 44.0, Color(0.95, 0.8, 0.68))
-	talk_portrait.draw_circle(c + Vector2(-16, -2), 5.0, Color(0.25, 0.15, 0.25))
-	talk_portrait.draw_circle(c + Vector2(16, -2), 5.0, Color(0.25, 0.15, 0.25))
-	var open := talk_text.visible_ratio < 1.0 and int(tm * 10.0) % 2 == 0
-	if open:
-		talk_portrait.draw_circle(c + Vector2(0, 22), 7.0, Color(0.55, 0.25, 0.3))
-	else:
-		talk_portrait.draw_arc(c + Vector2(0, 14), 14.0, 0.3, PI - 0.3, 10, Color(0.55, 0.25, 0.3), 3.0)
-	talk_portrait.draw_circle(c + Vector2(-27, 12), 6.0, Color(1.0, 0.65, 0.7, 0.45))
-	talk_portrait.draw_circle(c + Vector2(27, 12), 6.0, Color(1.0, 0.65, 0.7, 0.45))
-	talk_portrait.draw_arc(c + Vector2(0, -8), 44.0, PI * 1.08, PI * 1.92, 16, col.darkened(0.25), 12.0)
+## One face. `player` = the photographer's side, otherwise the spot character. The one not speaking is dimmed.
+## Portraits are `portrait.gd` nodes that draw the very same character art the minigames use, so the
+## face in the conversation always matches the outfit in the shot. Only who is talking is animated.
+func _update_portraits() -> void:
+	talk_left.configure(cur_spot)
+	talk_right.configure(-1)
+	talk_left.set_state(not talk_speaker_is_player and talk_text.visible_ratio < 1.0, talk_speaker_is_player)
+	talk_right.set_state(talk_speaker_is_player and talk_text.visible_ratio < 1.0, not talk_speaker_is_player)
+
+
+## Raises the HUD above the blur while a conversation is on, so the clock and slots stay crisp.
+func _hud_lift(on: bool) -> void:
+	var z := 2 if on else 0
+	clock_pill.z_index = z
+	info_pill.z_index = z
+	hint_pill.z_index = z
+	for f in slot_frames:
+		f.z_index = z
 
 
 func _start_talk(spot: int) -> void:
 	talk_lines = SPOTS[spot].talk
 	talk_idx = -1
 	talk_panel.visible = true
+	_hud_lift(true)
+	talk_blur.modulate.a = 0.0
+	create_tween().tween_property(talk_blur, "modulate:a", 1.0, 0.25)
 	hint_label.text = ""
 	info_label.text = _info_text()
 	state = State.TALK
@@ -791,15 +1080,18 @@ func _next_talk() -> void:
 		_end_talk()
 		return
 	var line: Array = talk_lines[talk_idx]
+	talk_speaker_is_player = String(line[0]) == PLAYER_NAME
 	talk_name.text = String(line[0]).to_upper()
+	talk_name.add_theme_color_override("font_color", Color(0.85, 0.45, 0.3) if talk_speaker_is_player else Color(0.55, 0.3, 0.65))
 	talk_text.text = line[1]
 	talk_text.visible_ratio = 0.0
+	talk_shown = 0
 	talk_prompt.text = ("Space / Click: next" if talk_idx < talk_lines.size() - 1 else "Space / Click: take the shot") + "      Esc: skip"
 	if talk_tween:
 		talk_tween.kill()
 	talk_tween = create_tween()
-	talk_tween.tween_property(talk_text, "visible_ratio", 1.0, maxf(0.5, float(String(line[1]).length()) * 0.025))
-	_play_sfx("tick")
+	talk_tween.tween_property(talk_text, "visible_ratio", 1.0, maxf(0.6, float(String(line[1]).length()) / TALK_CPS))
+	_update_portraits()
 
 
 func _advance_talk() -> void:
@@ -811,35 +1103,63 @@ func _advance_talk() -> void:
 		_next_talk()
 
 
+## Called every frame during a conversation: a soft blip per couple of letters, pitched per speaker.
+func _talk_voice() -> void:
+	_update_portraits()
+	var text: String = talk_text.text
+	var n := int(talk_text.visible_ratio * text.length())
+	if n <= talk_shown:
+		return
+	for i in range(talk_shown, n):
+		var ch := text.substr(i, 1)
+		if ch == " " or ch == "." or ch == "," or ch == "!" or ch == "?" or ch == "'":
+			continue
+		if i % BLIP_EVERY != 0:
+			continue
+		var p: AudioStreamPlayer = talk_blip_players[talk_blip_next]
+		talk_blip_next = (talk_blip_next + 1) % talk_blip_players.size()
+		var base := 1.55 if talk_speaker_is_player else float(SPOTS[cur_spot].voice)
+		p.pitch_scale = base * randf_range(0.92, 1.1)
+		p.play()
+	talk_shown = n
+
+
 func _end_talk() -> void:
 	if talk_tween:
 		talk_tween.kill()
 	talk_panel.visible = false
+	_hud_lift(false)
 	_begin_brief()
 
 
 func _begin_brief() -> void:
 	hub.visible = false
-	brief_shot.text = "%s  -  SHOT %d OF %d" % [SPOTS[cur_spot].name.to_upper(), photos.size() + 1, SLOTS]
-	brief_title.text = current.title
-	brief_text.text = current.brief
+	brief_card.show_card(SPOTS[cur_spot].name, photos.size() + 1, SLOTS, current.title, current.brief, current.tips, false)
 	brief_card.visible = true
+	_hud_lift(true)               # the clock pill and the Polaroid slots stay on top of the full-screen card
 	hint_label.text = ""
-	info_label.text = _info_text()
+	info_label.text = ""          # hide the flat bottom Retakes / Score bar during the card
 	brief_left = BRIEF_TIME
+	brief_grace = 0.25            # ignore the very key press / click that closed the banter
 	state = State.BRIEF
 
 
 func _begin_play() -> void:
 	brief_card.visible = false
+	_hud_lift(false)
 	result_panel.visible = false
 	current.visible = true
 	current.start()
 	hint_label.text = current.hint
+	info_label.text = _info_text()   # the Retakes / Score bar comes back once the minigame starts
 	state = State.PLAY
 
 
 func _process(delta: float) -> void:
+	if state != State.TITLE and state != State.INTRO:
+		map.set_time_left(time_left, delta)   # the sky darkens as the clock runs down
+	if state == State.TALK:
+		_talk_voice()   # clock stays paused: TALK is not in the countdown list below
 	if state in [State.HUB, State.BRIEF, State.PLAY, State.SNAP, State.RESULT]:
 		time_left -= delta
 		if time_left <= 0.0:
@@ -851,6 +1171,7 @@ func _process(delta: float) -> void:
 			_update_hub(delta)
 		if state == State.BRIEF:
 			brief_left -= delta
+			brief_grace = maxf(0.0, brief_grace - delta)
 			if brief_left <= 0.0:
 				_begin_play()
 	_update_clock()
@@ -870,10 +1191,19 @@ func _unhandled_input(event: InputEvent) -> void:
 					intro_tween.kill()
 				intro_screen.visible = false
 				_start_game()
-			elif event.keycode == KEY_SPACE or event.keycode == KEY_ENTER or event.keycode == KEY_E:
+			elif event.keycode == KEY_SPACE or event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
 				_intro_advance()
-		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			_intro_advance()
+		# mouse: handled by the artwork and the START bar themselves, so a click never counts twice
+	elif state == State.BRIEF:
+		# Space / Enter / click skips the card straight into the minigame (it also auto-advances on a timer)
+		if brief_grace <= 0.0:
+			var go := false
+			if event is InputEventKey and event.pressed and not event.echo:
+				go = event.keycode == KEY_SPACE or event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER
+			elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				go = true
+			if go:
+				_begin_play()
 	elif state == State.TALK:
 		if event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode == KEY_ESCAPE:
@@ -1010,9 +1340,11 @@ func _end_game() -> void:
 	if state == State.REVIEW:
 		return
 	state = State.REVIEW
+	_music_stop(1.6)          # the VIP review has its own sounds; the gameplay track fades out
 	for m in minigames:
 		m.freeze()
 	brief_card.visible = false
+	_hud_lift(false)
 	result_panel.visible = false
 	map.set_active(false)
 	hub.visible = false
@@ -1058,6 +1390,7 @@ func _ending_info(id: String) -> Dictionary:
 
 
 func _run_review() -> void:
+	review_token += 1
 	review_screen.visible = true
 	review_title.text = ""
 	review_text.text = ""
@@ -1097,6 +1430,13 @@ func _run_review() -> void:
 	st.tween_property(review_stamp, "modulate:a", 1.0, 0.15)
 	await get_tree().create_timer(0.3).timeout
 	_do_shake_node(review_screen)
+	if delivered and photos.size() >= SLOTS:
+		# a successful run: hold on the VIP's verdict for a moment, then go to the New Year celebration
+		var tok := review_token
+		await get_tree().create_timer(2.6).timeout
+		if tok == review_token and state == State.REVIEW:
+			_start_celebration()
+		return
 	review_buttons.visible = true
 
 
@@ -1220,3 +1560,163 @@ func _draw_frame() -> void:
 	if state == State.PLAY and int(Time.get_ticks_msec() / 500.0) % 2 == 0:
 		frame.draw_circle(Vector2(30, s.y - 30), 8.0, Color(1, 0.15, 0.15))
 		frame.draw_string(ThemeDB.fallback_font, Vector2(46, s.y - 23), "REC", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.8))
+
+
+# ------------------------------------------------------------------ New Year's celebration
+# After a successful delivery (and the VIP review) the map comes back, dressed for New Year:
+# 5-4-3-2-1 countdown -> fireworks + "Happy New Year!" -> Play Again / Title buttons.
+
+const COUNT_FROM := 5
+const COUNT_STEP := 1.0           # seconds per number
+const FIREWORKS_BUTTONS_DELAY := 2.4
+
+var cele_layer: Control
+var cele_number: Label
+var cele_message: Label
+var cele_sub: Label
+var cele_buttons: Control
+var cele_btn_again: Button
+var cele_btn_title: Button
+var cele_token := 0               # bumped on every start/stop so a stale sequence can't touch the UI
+
+
+func _build_celebrate_layer() -> void:
+	cele_layer = _plain_control(Vector2.ZERO, Vector2(1280, 720))
+	cele_number = _label("", 230, Color(1, 0.98, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
+	cele_number.autowrap_mode = TextServer.AUTOWRAP_OFF
+	cele_number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cele_number.add_theme_constant_override("outline_size", 22)
+	cele_number.add_theme_color_override("font_outline_color", Color(0.62, 0.4, 0.78, 0.9))   # soft violet, not black
+	_at(cele_number, Vector2(0, 110), Vector2(1280, 300))
+	cele_number.pivot_offset = Vector2(640, 150)
+	cele_layer.add_child(cele_number)
+
+	cele_message = _label("Happy New Year!", 96, Color(1, 0.97, 0.92), HORIZONTAL_ALIGNMENT_CENTER)
+	cele_message.autowrap_mode = TextServer.AUTOWRAP_OFF
+	cele_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cele_message.add_theme_constant_override("outline_size", 18)
+	cele_message.add_theme_color_override("font_outline_color", Color(0.72, 0.42, 0.7, 0.92))
+	_at(cele_message, Vector2(0, 160), Vector2(1280, 130))
+	cele_message.pivot_offset = Vector2(640, 65)
+	cele_layer.add_child(cele_message)
+
+	cele_sub = _label("", 28, Color(1, 0.97, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
+	cele_sub.autowrap_mode = TextServer.AUTOWRAP_OFF
+	cele_sub.add_theme_constant_override("outline_size", 10)
+	cele_sub.add_theme_color_override("font_outline_color", Color(0.6, 0.4, 0.75, 0.85))
+	_at(cele_sub, Vector2(0, 296), Vector2(1280, 40))
+	cele_layer.add_child(cele_sub)
+
+	cele_buttons = _plain_control(Vector2(0, 540), Vector2(1280, 90))
+	cele_btn_again = _soft_button("PLAY AGAIN", Vector2(300, 0), Vector2(320, 76), 30, Color(0.72, 0.93, 0.8), Color(0.12, 0.38, 0.24), _celebrate_play_again)
+	cele_btn_title = _soft_button("TITLE", Vector2(660, 0), Vector2(320, 76), 30, Color(0.86, 0.8, 1.0), Color(0.33, 0.2, 0.55), _celebrate_title)
+	cele_buttons.add_child(cele_btn_again)
+	cele_buttons.add_child(cele_btn_title)
+	cele_buttons.modulate.a = 0.0
+	cele_buttons.visible = false
+	cele_layer.add_child(cele_buttons)
+
+	cele_layer.visible = false
+	add_child(cele_layer)
+	map.festive.on_boom = func(): _play_sfx("boom")
+
+
+## Entry point: called when the VIP review has finished on a successful (delivered) run.
+func _start_celebration() -> void:
+	cele_token += 1
+	var token := cele_token
+	state = State.CELEBRATE
+	review_screen.visible = false
+	for m in minigames:
+		m.freeze()
+		m.visible = false
+	brief_card.visible = false
+	_hud_lift(false)
+	result_panel.visible = false
+	talk_panel.visible = false
+	hint_label.text = ""
+	info_label.text = ""
+	# gameplay HUD out: the regular clock, spot prompts, hints and photo bar are hidden
+	clock_pill.visible = false
+	hint_pill.visible = false
+	info_pill.visible = false
+	hub.visible = true
+	map.set_active(false)
+	map.set_celebrating(true)
+	cele_layer.visible = true
+	cele_message.visible = false
+	cele_sub.text = ""
+	cele_buttons.visible = false
+	cele_buttons.modulate.a = 0.0
+	cele_number.text = ""
+	await get_tree().create_timer(1.3).timeout     # let the decorations fade in first
+	for n in range(COUNT_FROM, 0, -1):
+		if token != cele_token:
+			return
+		_show_count(n)
+		await get_tree().create_timer(COUNT_STEP).timeout
+	if token != cele_token:
+		return
+	cele_number.visible = false
+	_fireworks_finale(token)
+
+
+func _show_count(n: int) -> void:
+	cele_number.visible = true
+	cele_number.text = str(n)
+	cele_number.pivot_offset = Vector2(640, 150)
+	cele_number.scale = Vector2(0.45, 0.45)
+	cele_number.modulate.a = 0.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(cele_number, "scale", Vector2.ONE, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(cele_number, "modulate:a", 1.0, 0.16)
+	tw.chain().tween_property(cele_number, "modulate:a", 0.0, 0.3).set_delay(COUNT_STEP - 0.38 - 0.3 - 0.06)
+	var p: AudioStreamPlayer = sfx_players["chime"]
+	p.pitch_scale = 1.0 + float(COUNT_FROM - n) * 0.09   # each count rings a little higher
+	p.play()
+
+
+func _fireworks_finale(token: int) -> void:
+	map.festive.start_fireworks()
+	_play_sfx("boom")
+	cele_message.visible = true
+	cele_message.scale = Vector2(0.5, 0.5)
+	cele_message.modulate.a = 0.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(cele_message, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(cele_message, "modulate:a", 1.0, 0.4)
+	cele_sub.text = "Your portfolio made it to the studio. Cheers to 2027!"
+	cele_sub.modulate.a = 0.0
+	create_tween().tween_property(cele_sub, "modulate:a", 1.0, 0.8).set_delay(0.7)
+	await get_tree().create_timer(FIREWORKS_BUTTONS_DELAY).timeout
+	if token != cele_token or state != State.CELEBRATE:
+		return
+	cele_buttons.visible = true
+	create_tween().tween_property(cele_buttons, "modulate:a", 1.0, 0.9)
+
+
+func _stop_celebration() -> void:
+	cele_token += 1          # cancels any countdown/finale still waiting on a timer
+	cele_layer.visible = false
+	cele_buttons.visible = false
+	cele_buttons.modulate.a = 0.0
+	cele_number.visible = true
+	map.festive.stop_fireworks()
+	map.set_celebrating(false)
+	clock_pill.visible = true
+	hint_pill.visible = true
+	info_pill.visible = true
+
+
+func _celebrate_play_again() -> void:
+	if state != State.CELEBRATE or not cele_buttons.visible or cele_buttons.modulate.a < 0.5:
+		return
+	_stop_celebration()
+	_start_game()
+
+
+func _celebrate_title() -> void:
+	if state != State.CELEBRATE or not cele_buttons.visible or cele_buttons.modulate.a < 0.5:
+		return
+	_stop_celebration()
+	_show_title()

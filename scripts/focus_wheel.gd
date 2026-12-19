@@ -21,7 +21,8 @@ func _init() -> void:
 	super._init()
 	set_background("res://assets/wedding_background.png", Vector4(2, 2, 2, 2), 0.7)
 	title = "THE FOCUS WHEEL"
-	brief = "The VIP steps closer, then back. Chase the focus and hold it."
+	tips = ["The couple drifts closer and farther, so the sweet spot keeps moving.", "Mouse wheel or Left/Right nudges the focus.", "Hold the green ring for half a second for SUPER CRISP (+3s)."]
+	brief = "The happy couple steps closer, then back. Chase the focus and hold it."
 	hint = "Mouse wheel or Left/Right to focus  ·  green ring = locked  ·  Space / Click to snap"
 
 
@@ -99,17 +100,23 @@ func label_for(q: int) -> String:
 	return ["Blurry...", "Soft focus.", "Crisp!"][q]
 
 
+## The happy couple, standing close: bride on the left, groom on the right. `a` fades both (used for blur).
+func _draw_couple(c: Vector2, s: float, a: float) -> void:
+	draw_bride(c + Vector2(-54, 0) * s, s, a)
+	draw_groom(c + Vector2(54, 0) * s, s, a)
+
+
 func _draw() -> void:
 	draw_backdrop()
 	var blur := minf(absf(focus - target) * 3.0, 1.0)
 	# the subject walks closer / farther as the target shifts
 	var sc := 1.9 + (target - 0.5) * 1.4
 	var c := Vector2(size.x * 0.5, size.y * 0.42 + (target - 0.5) * 50.0)
-	var col := Color(0.25, 0.3, 0.6)
+	var cs := sc * 0.92   # a touch smaller so the couple fits the frame as they step closer
 	for i in 8:
 		var off := Vector2.from_angle(i * TAU / 8.0) * blur * 38.0
-		draw_person(c + off, sc, col, 0.14)
-	draw_person(c, sc, col, lerpf(1.0, 0.35, blur))
+		_draw_couple(c + off, cs, 0.14)
+	_draw_couple(c, cs, lerpf(1.0, 0.35, blur))
 
 	# shutter-lock ring: green when inside the sweet spot, gold when Super Crisp is charged
 	var rc := Vector2(size.x * 0.5, size.y * 0.5)

@@ -8,7 +8,13 @@ const SMILE_CD := 3.0
 const SMILE_HOLD := 1.0
 const GOLDEN_HOLD := 1.2
 const GOLDEN_TIME := 5.0
-const COLORS := [Color(0.7, 0.25, 0.3), Color(0.25, 0.5, 0.7), Color(0.85, 0.65, 0.2), Color(0.4, 0.6, 0.35)]
+const STACY_DRESS := Color(0.56, 0.76, 0.97)
+## The other guests (at most 3 are needed). Each look is used once per round.
+const GUEST_LOOKS := [
+	{"outfit": "tux", "col": Color(0.99, 0.97, 0.95)},       # party hat, suspenders and a bow tie
+	{"outfit": "stripes", "col": Color(0.97, 0.94, 0.86)},   # striped tee, round glasses, curly hair
+	{"outfit": "disco", "col": Color(0.74, 0.26, 0.52)},     # sequin suit and an afro
+]
 
 var faces: Array = []  # {period, closed, phase, col, forced}
 var smile_cd := 0.0
@@ -24,6 +30,7 @@ func _init() -> void:
 	super._init()
 	set_background("res://assets/party_background.png", Vector4(16, 22, 16, 2), 0.7)
 	title = "THE BLINKING CURSE"
+	tips = ["Snap only when every eye is open.", "A squint and a head dip means a blink is coming.", "E or Right-Click: Smile! makes someone look up (3s cooldown).", "A golden pose with confetti is a jackpot (+5s)."]
 	brief = "The whole entourage. Nobody can stop blinking. Watch for the squint!"
 	hint = "Space / Click when EVERY eye is open  ·  E / Right-Click: SMILE! (cooldown)"
 
@@ -33,13 +40,24 @@ func _reset() -> void:
 	pops.clear()
 	confetti.clear()
 	var n := randi_range(3, 4)
+	# One guest is always Party Animal Stacy (in her dress); the rest get a different outfit each,
+	# shuffled every round, so nobody ever matches anybody else.
+	var looks := GUEST_LOOKS.duplicate()
+	looks.shuffle()
+	var stacy_at := randi() % n
+	var li := 0
 	for i in n:
 		var period := randf_range(1.5, 2.6)
+		var is_stacy := i == stacy_at
+		var look: Dictionary = {"outfit": "stacy", "col": STACY_DRESS} if is_stacy else looks[li]
+		if not is_stacy:
+			li += 1
 		faces.append({
 			"period": period,
 			"closed": randf_range(0.25, 0.4),
 			"phase": randf() * period,
-			"col": COLORS[i],
+			"col": look.col,
+			"outfit": look.outfit,
 			"forced": 0.0,
 		})
 	smile_cd = 0.0
@@ -184,7 +202,7 @@ func _draw() -> void:
 				eyes = 0
 				mouth = 2
 				dip = -4.0
-		draw_person(c, 2.0, f.col, 1.0, eyes, mouth, dip)
+		draw_person(c, 2.0, f.col, 1.0, eyes, mouth, dip, f.outfit)
 		if golden:
 			_draw_peace(c + Vector2(60, 10))
 		if s.mode == "tell" and not photo_mode:

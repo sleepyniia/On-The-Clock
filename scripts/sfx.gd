@@ -14,6 +14,9 @@ static func _duration(name: String) -> float:
 		"squeak": return 0.22
 		"lock": return 0.08
 		"tick": return 0.04
+		"blip": return 0.055
+		"chime": return 0.6
+		"boom": return 0.55
 		_: return 0.12
 
 
@@ -37,6 +40,18 @@ static func _sample(name: String, t: float, p: float) -> float:
 			return sin(TAU * 1400.0 * t) * exp(-t * 40.0) * 0.5
 		"tick":
 			return sin(TAU * 1800.0 * t) * exp(-t * 140.0) * 0.28
+		"chime":
+			# soft bell: a gentle attack, then a ringing fundamental with two quieter overtones
+			var att := minf(1.0, t / 0.006)
+			return att * (sin(TAU * 880.0 * t) * exp(-t * 4.5) * 0.34 + sin(TAU * 1320.0 * t) * exp(-t * 6.5) * 0.16 + sin(TAU * 2200.0 * t) * exp(-t * 10.0) * 0.07)
+		"boom":
+			# a round, soft firework thump (pitch sweeps down) with a faint crackle on top
+			var att2 := minf(1.0, t / 0.004)
+			return att2 * (sin(TAU * (135.0 * t - 85.0 * t * t)) * exp(-t * 6.5) * 0.5 + (randf() * 2.0 - 1.0) * exp(-t * 16.0) * 0.18)
+		"blip":
+			# a soft, rounded "bloop": low sine with a gentle octave, quick fade in and out
+			var env := sin(PI * p)
+			return (sin(TAU * 330.0 * t) + 0.3 * sin(TAU * 660.0 * t)) * env * env * 0.32
 		_:  # pop
 			var ph := TAU * (600.0 * t - 2000.0 * t * t)
 			return sin(ph) * exp(-t * 30.0) * 0.6 + (randf() * 2.0 - 1.0) * exp(-t * 80.0) * 0.2

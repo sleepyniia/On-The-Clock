@@ -58,6 +58,7 @@ func _init() -> void:
 	super._init()
 	set_background("res://assets/alleyway_background.png", Vector4(2, 9, 17, 2), 0.7)
 	title = "FLASH CHARGE"
+	tips = ["Hold Space or Left-Click to charge, then release in the green.", "The gold sliver is a Magazine Cover (+5s).", "The lamp flickers just before the sweet spot shifts.", "Overcharge and the flash overheats for 1.5s."]
 	brief = "Neon Alley after dark. The sweet spot glides and breathes. Catch the gold!"
 	hint = "HOLD Space / Left-Click to charge  ·  RELEASE in the green (gold = Magazine Cover)  ·  overcharge = overheat"
 	custom_snap = true
@@ -238,7 +239,7 @@ func label_for(q: int) -> String:
 func _draw() -> void:
 	# lit scene (the overlays below decide how much of it you actually see)
 	draw_backdrop()
-	draw_person(Vector2(size.x * 0.5, size.y * 0.52), 2.3, Color(0.8, 0.3, 0.55))
+	draw_person(Vector2(size.x * 0.5, size.y * 0.52), 2.3, Color(0.56, 0.58, 0.66), 1.0, 0, 0, 0.0, "hoodie")   # Grey, in a grey hoodie
 
 	# exposure: dark below the sweet spot, white above the gold
 	var d := charge - center

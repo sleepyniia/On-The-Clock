@@ -18,6 +18,7 @@ func _init() -> void:
 	super._init()
 	set_background("res://assets/park_background.png", Vector4(2, 2, 4, 2), 0.75)
 	title = "PHOTOBOMB DODGE"
+	tips = ["Click a pigeon once to shoo it. Tourists take 2-3 quick clicks.", "Do not scare the golden butterfly. Snap with it in frame for +4s.", "The patience bar drains, so snap before everyone gets grumpy."]
 	brief = "Pigeons and tourists everywhere. Shoo them, but spare the golden butterfly!"
 	hint = "Click to shoo (tourists take 2-3 clicks)  ·  Space to snap  ·  don't scare the butterfly"
 	click_snaps = false
@@ -189,8 +190,8 @@ func _draw() -> void:
 	draw_backdrop()
 	var grumpy := patience < GRUMPY_AT
 	var base := Vector2(0, size.y * 0.58)
-	draw_person(base + Vector2(size.x * 0.42, 0), 1.7, Color(0.7, 0.2, 0.3), 1.0, 0, 1 if grumpy else 0)
-	draw_person(base + Vector2(size.x * 0.58, 0), 1.7, Color(0.2, 0.5, 0.35), 1.0, 0, 1 if grumpy else 0)
+	draw_person(base + Vector2(size.x * 0.42, 0), 1.7, Color(0.42, 0.64, 0.96), 1.0, 0, 1 if grumpy else 0, 0.0, "dolores")   # Dolores: blue dress, sun hat, umbrella
+	draw_person(base + Vector2(size.x * 0.62, 0), 1.7, Color(0.38, 0.78, 0.68), 1.0, 0, 1 if grumpy else 0, 0.0, "jogger")   # her jogging friend
 	for c in critters:
 		match c.type:
 			"pigeon":
@@ -234,7 +235,7 @@ func _draw_pigeon(c: Vector2, dir: float) -> void:
 func _draw_tourist(c: Dictionary) -> void:
 	var shake: float = 6.0 * sin(t * 50.0) if c.hit_t < 0.15 else 0.0
 	var p: Vector2 = c.pos + Vector2(shake, 0)
-	draw_person(p, 1.5, Color(0.95, 0.55, 0.2), 1.0, 0, 0)
+	draw_person(p, 1.5, Color(0.36, 0.76, 0.86), 1.0, 0, 0, 0.0, "hawaii")   # the tourist: floral Hawaiian shirt
 	# straw hat and a big camera
 	draw_rect(Rect2(p + Vector2(-52, -52), Vector2(104, 8)), Color(0.9, 0.78, 0.4))
 	draw_rect(Rect2(p + Vector2(-30, -76), Vector2(60, 26)), Color(0.9, 0.78, 0.4))

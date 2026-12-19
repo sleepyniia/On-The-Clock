@@ -25,7 +25,7 @@ var prop_left := 0.0
 var prop_kind := ""
 var prop_cd := 2.0
 var confetti: Array = []
-var body_col := Color(0.25, 0.5, 0.85)
+var body_col := Color(0.96, 0.95, 0.97)   # white shirt sleeves; the black waistcoat is the "bartender" outfit
 var _kind := ""
 
 
@@ -33,6 +33,7 @@ func _init() -> void:
 	super._init()
 	set_background("res://assets/bar_background.png", Vector4(16, 2, 2, 23), 0.6)
 	title = "POSE CATCH"
+	tips = ["Snap when the performer matches the TARGET card.", "Follow the beat dots. They turn gold just before a pose change.", "Fake-outs and sneezes are Bad. A bonus prop with the target pose is a JACKPOT."]
 	brief = "A street performer poses on the beat. Snap the TARGET pose. Beware of fake-outs!"
 	hint = "Space / Click on the TARGET pose  ·  follow the beat  ·  fakes and sneezes are Bad  ·  prop + target = JACKPOT"
 
@@ -235,7 +236,7 @@ func _draw_performer(c: Vector2, s: float, now: Dictionary) -> void:
 			rh = Vector2(-26, dip - 20.0)
 	_arm(l, l + lh * s, bend_l, s)
 	_arm(r, r + rh * s, bend_r, s)
-	draw_person(c, s, body_col, 1.0, eyes, mouth, dip)
+	draw_person(c, s, body_col, 1.0, eyes, mouth, dip, "bartender")   # Bartender Jackson
 	if kind == "sneeze":
 		_arm(r, r + rh * s, bend_r, s)  # hand in front of the face
 		for k in 3:
